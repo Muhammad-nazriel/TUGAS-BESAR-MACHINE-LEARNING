@@ -1,0 +1,9 @@
+[theme]
+base = "dark"
+
+primaryColor = "#1DB954"        # HIJAU SPOTIFY
+backgroundColor = "#121212"     # HITAM SPOTIFY
+secondaryBackgroundColor = "#181818"
+textColor = "#EAEAEA"
+
+font = "sans serif"
