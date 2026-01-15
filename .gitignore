@@ -11,11 +11,6 @@ venv/
 # Jupyter
 .ipynb_checkpoints/
 
-# Model artifacts
-model/*.joblib
-model/*.pkl
-model/*.json
-
 # OS
 .DS_Store
 Thumbs.db
@@ -23,4 +18,5 @@ Thumbs.db
 # Streamlit cache
 .streamlit/secrets.toml
 
+# Large dataset (GitHub limit)
 data/modified-spotify-dataset.csv

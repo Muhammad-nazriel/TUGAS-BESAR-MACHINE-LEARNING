@@ -1,0 +1,28 @@
+{
+  "features_used": [
+    "danceability",
+    "energy",
+    "tempo",
+    "loudness",
+    "valence",
+    "acousticness",
+    "instrumentalness",
+    "liveness",
+    "speechiness",
+    "duration_log"
+  ],
+  "baseline": {
+    "name": "LogisticRegression",
+    "f1": 0.31141868512110726,
+    "auc": 0.9989949211032174
+  },
+  "advanced": {
+    "name": "XGBoost",
+    "f1": 1.0,
+    "auc": 1.0
+  },
+  "best_model": {
+    "name": "XGBoost",
+    "selected_by": "F1-score"
+  }
+}
