@@ -1,9 +1,10 @@
-# app.py (DEPLOY-SAFE: tidak butuh file CSV)
+# app.py (DEPLOY-SAFE + FIX predict_proba untuk Pipeline/ColumnTransformer)
 import json
 import joblib
 import pandas as pd
 import streamlit as st
 from pathlib import Path
+import math
 
 # ===== Path =====
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -108,7 +109,6 @@ def load_feature_ranges(features):
         elif col == "duration_log":
             stats[col] = {"p1": 10.0, "p99": 13.0, "median": 12.0}
         else:
-            # mayoritas fitur audio spotify berada 0..1
             stats[col] = {"p1": 0.0, "p99": 1.0, "median": 0.5}
     return stats
 
@@ -175,7 +175,6 @@ def input_widget(feat, container):
     if feat in ["tempo", "loudness", "duration_ms", "duration_log"]:
         return container.number_input(feat, min_value=lo, max_value=hi, value=med, step=step)
     else:
-        # slider cocok untuk 0..1
         return container.slider(feat, min_value=lo, max_value=hi, value=med, step=step)
 
 with col1:
@@ -192,30 +191,75 @@ st.markdown("**Preview input:**")
 st.dataframe(input_df, use_container_width=True)
 st.markdown('</div>', unsafe_allow_html=True)
 
+# ===== Helper: align input for pipeline =====
+def align_input_for_model(model_obj, df: pd.DataFrame, fallback_features: list[str]) -> pd.DataFrame:
+    """
+    Pastikan kolom input sesuai dengan yang model/pipeline harapkan,
+    dan pastikan tipe data numerik (float).
+    """
+    expected_cols = None
+    try:
+        # sklearn >= 1.0 biasanya punya feature_names_in_
+        expected_cols = list(getattr(model_obj, "feature_names_in_", []))
+        if not expected_cols:
+            expected_cols = None
+    except Exception:
+        expected_cols = None
+
+    if expected_cols:
+        df2 = df.reindex(columns=expected_cols)
+    else:
+        df2 = df.reindex(columns=fallback_features)
+
+    # paksa numerik
+    df2 = df2.apply(pd.to_numeric, errors="coerce")
+
+    # isi NaN dengan median kolom (atau 0 kalau median tidak ada)
+    med = df2.median(numeric_only=True)
+    df2 = df2.fillna(med)
+    df2 = df2.fillna(0.0)
+
+    return df2
+
 # ===== Predict =====
 if st.button("Prediksi"):
-    if hasattr(model, "predict_proba"):
-        proba = float(model.predict_proba(input_df)[0][1])
-    else:
-        # fallback (jarang)
-        score = float(model.decision_function(input_df)[0])
-        # ubah score jadi pseudo-probabilitas (opsional)
-        proba = 1 / (1 + pow(2.718281828, -score))
+    try:
+        X = align_input_for_model(model, input_df, features)
 
-    pred = 1 if proba >= threshold else 0
+        if hasattr(model, "predict_proba"):
+            proba = float(model.predict_proba(X)[0][1])
+        elif hasattr(model, "decision_function"):
+            score = float(model.decision_function(X)[0])
+            proba = 1.0 / (1.0 + math.exp(-score))
+        else:
+            # fallback terakhir
+            pred_raw = int(model.predict(X)[0])
+            proba = 1.0 if pred_raw == 1 else 0.0
 
-    if pred == 1:
-        st.markdown(
-            f'<div class="success-box"><b>✅ Prediksi: Dance Hit</b><br>'
-            f'Probabilitas Dance Hit: <b>{proba*100:.4f}%</b> (threshold: {threshold:.2f})</div>',
-            unsafe_allow_html=True
-        )
-    else:
-        st.markdown(
-            f'<div class="warn-box"><b>❌ Prediksi: Bukan Dance Hit</b><br>'
-            f'Probabilitas Dance Hit: <b>{proba*100:.4f}%</b> (threshold: {threshold:.2f})</div>',
-            unsafe_allow_html=True
-        )
+        pred = 1 if proba >= threshold else 0
+
+        if pred == 1:
+            st.markdown(
+                f'<div class="success-box"><b>✅ Prediksi: Dance Hit</b><br>'
+                f'Probabilitas Dance Hit: <b>{proba*100:.4f}%</b> (threshold: {threshold:.2f})</div>',
+                unsafe_allow_html=True
+            )
+        else:
+            st.markdown(
+                f'<div class="warn-box"><b>❌ Prediksi: Bukan Dance Hit</b><br>'
+                f'Probabilitas Dance Hit: <b>{proba*100:.4f}%</b> (threshold: {threshold:.2f})</div>',
+                unsafe_allow_html=True
+            )
+
+    except Exception as e:
+        st.error("Terjadi error saat prediksi di environment deploy. Detail ringkas di bawah:")
+        st.code(f"{type(e).__name__}: {e}")
+        # debug ringan (tidak bocorin data)
+        st.write("Kolom input:", list(input_df.columns))
+        try:
+            st.write("feature_names_in_ model:", list(getattr(model, "feature_names_in_", [])))
+        except Exception:
+            st.write("feature_names_in_ model: (tidak tersedia)")
 
 st.markdown(
     f'<div class="small-muted" style="margin-top:10px;">'
